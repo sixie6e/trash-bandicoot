@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>trash-bandicoot</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; background: #f6f7f5; color: #1b221c; }
+    h1, h2 { margin-top: 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #fff; border: 1px solid #d7ddd8; border-radius: 8px; padding: 16px; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-top: 8px; }
+    input, select, button { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; border: 1px solid #bfc8c1; border-radius: 4px; }
+    button { background: #1f5c3a; color: #fff; font-weight: 600; border: none; cursor: pointer; margin-top: 12px; }
+    button:hover { background: #17462c; }
+    table { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 24px; font-size: 0.9rem; }
+    th, td { border: 1px solid #d7ddd8; padding: 8px; text-align: left; }
+    th { background: #e9eeea; }
+    .badge-safe { color: #175c34; font-weight: bold; }
+    .badge-warn { color: #a12622; font-weight: bold; }
+    .exports a { display: inline-block; margin-right: 12px; color: #1f5c3a; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>trash-bandicoot</h1>
+  <p class="exports">
+    Audit CSV Exports:
+    <a href="/export/food_batches.csv">food_batches.csv</a>
+    <a href="/export/temperature_logs.csv">temperature_logs.csv</a>
+    <a href="/export/paper_plastic.csv">paper_plastic.csv</a>
+    <a href="/export/incidents.csv">incidents.csv</a>
+  </p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Log Food Batch &amp; Initial Temp</h2>
+      <form method="POST" action="/web/batches">
+        <label>Facility</label>
+        <input name="facility_name" value="Regional Facility A" required />
+        <label>Batch Item</label>
+        <input name="item_name" placeholder="e.g., Roasted Chicken Trays" required />
+        <label>Storage Mode</label>
+        <select name="storage_mode">
+          <option value="hot_hold">hot_hold (Safe &ge; 57.2&deg;C / 135&deg;F)</option>
+          <option value="cold_hold">cold_hold (Safe &le; 4.4&deg;C / 40&deg;F)</option>
+          <option value="dry">dry (10&deg;C &ndash; 27&deg;C)</option>
+        </select>
+        <label>Temperature (&deg;C)</label>
+        <input name="temp_celsius" type="number" step="0.1" required />
+        <label>Surplus Receiver (optional)</label>
+        <input name="recipient_org" placeholder="Soup Kitchen / Food Pantry / DV Shelter" />
+        <button type="submit">Create Batch &amp; Append Temp Log</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>2. Plastic</h2>
+      <form method="POST" action="/web/tradeoffs">
+        <label>Facility</label>
+        <input name="facility_name" value="Regional Facility A" required />
+        <label>Waste</label>
+        <select name="chosen_option">
+          <option>Plastic Bag Large</option>
+          <option>Plastic Bag Medium</option>
+          <option>Plastic Bag Small</option>
+          <option>Paper Bag</option>
+          <option>Napkin</option>
+          <option>Individually Wrapped Toothbrush</option>
+        </select>
+        <label>Quantity</label>
+        <input name="quantity_units" type="number" min="1" value="0" required />
+        <label>Wash / Prep Labor (Minutes)</label>
+        <input name="labor_minutes_est" type="number" step="0.5" value="15" required />
+        <button type="submit">Log</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>3. Notice-and-Cure Incident</h2>
+      <form method="POST" action="/web/incidents">
+        <label>Facility</label>
+        <input name="facility_name" value="Regional Facility A" required />
+        <label>Issue Type</label>
+        <select name="incident_type">
+          <option value="unrouted_safe_surplus">unrouted_safe_surplus</option>
+          <option value="excess_single_use_plastic">excess_single_use_plastic</option>
+          <option value="repeated_temp_breach">repeated_temp_breach</option>
+          <option value="missing_hygiene_log">missing_hygiene_log</option>
+        </select>
+        <label>Notice &amp; Cure Evidence Notes</label>
+        <input name="notes" placeholder="Documented awareness and time to cure window" />
+        <button type="submit">Issue Formal Notice</button>
+      </form>
+    </div>
+  </div>
+
+  <h2>Surplus Food Routing</h2>
+  <table>
+    <tr>
+      <th>Facility</th><th>Item</th><th>Mode</th><th>Status</th><th>Recipient</th><th>Route / Update</th>
+    </tr>
+    {% for b in batches %}
+    <tr>
+      <td>{{ b.facility_name }}</td>
+      <td>{{ b.item_name }}</td>
+      <td>{{ b.storage_mode }}</td>
+      <td>{{ b.status }}</td>
+      <td>{{ b.recipient_org or '—' }}</td>
+      <td>
+        <form method="POST" action="/web/batches/{{ b.batch_id }}/route" style="display:flex; gap:6px;">
+          <input name="recipient_org" placeholder="Receiver org" value="{{ b.recipient_org }}" style="margin:0;" />
+          <select name="status" style="margin:0;">
+            <option value="surplus_available" {% if b.status=='surplus_available' %}selected{% endif %}>surplus_available</option>
+            <option value="routed" {% if b.status=='routed' %}selected{% endif %}>routed</option>
+            <option value="composted" {% if b.status=='composted' %}selected{% endif %}>composted</option>
+            <option value="discarded" {% if b.status=='discarded' %}selected{% endif %}>discarded</option>
+          </select>
+          <button type="submit" style="margin:0; width:auto;">Save</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h2>Plastic &amp; Labor Comparison Totals</h2>
+  <table>
+    <tr><th>Option</th><th>Total Units</th><th>Est. Single-Use Plastic (g)</th><th>Est. Labor (min)</th></tr>
+    {% for p in plastic_totals %}
+    <tr>
+      <td>{{ p.chosen_option }}</td>
+      <td>{{ p.total_units }}</td>
+      <td>{{ p.total_plastic_g }} g</td>
+      <td>{{ p.total_labor_m }} min</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h2>Append-Only Temperature &amp; Hygiene Chain of Custody</h2>
+  <table>
+    <tr><th>Timestamp (UTC)</th><th>Facility</th><th>Item</th><th>Temp (&deg;C)</th><th>Safety Check</th><th>Recorded By</th></tr>
+    {% for t in temp_logs %}
+    <tr>
+      <td>{{ t.recorded_at }}</td>
+      <td>{{ t.facility_name or 'Field Batch' }}</td>
+      <td>{{ t.item_name or t.batch_id }}</td>
+      <td>{{ t.temp_celsius }}&deg;C</td>
+      <td>{% if t.within_safe_range %}<span class="badge-safe">SAFE</span>{% else %}<span class="badge-warn">BREACH</span>{% endif %}</td>
+      <td>{{ t.recorded_by }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h2>Notice-and-Cure Accountability Log</h2>
+  <table>
+    <tr><th>Notice Sent</th><th>Facility</th><th>Issue</th><th>Cure Window</th><th>Remedy Fund</th><th>Status</th><th>Action</th></tr>
+    {% for i in incidents %}
+    <tr>
+      <td>{{ i.notice_sent_at }}</td>
+      <td>{{ i.facility_name }}</td>
+      <td>{{ i.incident_type }}</td>
+      <td>{{ i.cure_deadline_days }} days</td>
+      <td>{{ i.cure_status }}</td>
+      <td>
+        <form method="POST" action="/web/incidents/{{ i.incident_id }}/status" style="display:flex; gap:6px;">
+          <select name="cure_status" style="margin:0;">
+            <option value="noticed" {% if i.cure_status=='noticed' %}selected{% endif %}>noticed</option>
+            <option value="curing" {% if i.cure_status=='curing' %}selected{% endif %}>curing</option>
+            <option value="cured" {% if i.cure_status=='cured' %}selected{% endif %}>cured</option>
+            <option value="uncured_escalated" {% if i.cure_status=='uncured_escalated' %}selected{% endif %}>uncured_escalated</option>
+          </select>
+          <button type="submit" style="margin:0; width:auto;">Update</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</body>
+</html>
